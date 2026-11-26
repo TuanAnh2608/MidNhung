@@ -252,21 +252,18 @@ void input_init(void) {
     btn_event = key_event = repeat_ticks = 0;
 }
 
-// Quet ma tran 3x3 (Cot 3 dung PD0 thay cho PF5 de chay tren Proteus)
+// Quet ma tran 3x3 chuan board QG.20.07 (Cot 1: PF1, Cot 2: PF3, Cot 3: PF5)
 unsigned char keypad_scan(void) {
-    unsigned char saved_sreg, saved_pa7, saved_pd, i;
+    unsigned char saved_sreg, saved_pa7, i;
     unsigned int mask = 0;
 
     saved_sreg = SREG;
     #asm("cli")
 
     saved_pa7 = PORTA.7;
-    saved_pd  = PORTD & 0x0F;
     PORTF   = 0x00;
     DDRF    = 0x00;
     PORTA.7 = 1;
-    PORTD  |= 0x0F;
-    DDRD.0  = 1;
 
     // Buoc 1: Keo Cot 1 (PF1) xuong 0 -> K0, K3, K6
     PORTF = (1 << 0) | (1 << 2) | (1 << 4);
@@ -286,19 +283,18 @@ unsigned char keypad_scan(void) {
     if (!(PINF & (1 << 0))) mask |= (1U << 7);
     DDRF  = 0x00;
 
-    // Buoc 3: Keo Cot 3 (PD0) xuong 0 -> K2, K5, K8
-    PORTF   = (1 << 0) | (1 << 2) | (1 << 4);
-    PORTD.0 = 0;
+    // Buoc 3: Keo Cot 3 (PF5) xuong 0 -> K2, K5, K8
+    PORTF = (1 << 0) | (1 << 2) | (1 << 4);
+    DDRF  = (1 << 5);
     delay_us(15);
     if (!(PINF & (1 << 2))) mask |= (1U << 2);
     if (!(PINF & (1 << 4))) mask |= (1U << 5);
     if (!(PINF & (1 << 0))) mask |= (1U << 8);
-    PORTD.0 = 1;
+    DDRF  = 0x00;
 
     PORTF   = 0x00;
     DDRF    = 0xFF;
     PORTA.7 = saved_pa7;
-    PORTD   = (PORTD & ~0x0F) | saved_pd;
     SREG    = saved_sreg;
 
     if (mask == 0 || (mask & (mask - 1)) != 0) return 0;
@@ -980,7 +976,6 @@ void feedback_init(void) {
 
     DDRD.3 = 1; DDRA.7 = 1; DDRD.1 = 1; DDRD.2 = 1;
     PORTD.3 = 1; PORTA.7 = 1; PORTD.1 = 1; PORTD.2 = 1;
-    DDRD.0 = 1; PORTD.0 = 1;
 
     DDRD.4 = 1; DDRD.5 = 1; DDRD.6 = 1;
     PORTD.4 = 0; PORTD.5 = 0; PORTD.6 = 0;
@@ -1015,7 +1010,7 @@ void lcd_update_status(void) {
 
 flash unsigned char seg7[10] = {0xFC, 0x60, 0xDA, 0xF2, 0x66, 0xB6, 0xBE, 0xE0, 0xFE, 0xF6};
 
-// Quet LED 7 doan: 2 den trai = Diem | 2 den phai = So luot ban
+// Quet LED 7 doan chuan board QG.20.07: 2 den trai = Diem | 2 den phai = Luot ban
 void led7_scan_once(unsigned char pos) {
     unsigned char s, pf;
 
@@ -1025,11 +1020,10 @@ void led7_scan_once(unsigned char pos) {
     pf = 0x00;
 
     if (!(s & 0x80)) pf |= (1U << 1); // a  -> PF1
+    if (!(s & 0x40)) pf |= (1U << 5); // b  -> PF5
     if (!(s & 0x04)) pf |= (1U << 2); // f  -> PF2
     if (!(s & 0x01)) pf |= (1U << 7); // dp -> PF7
 
-    DDRD.0  = 1;
-    PORTD.0 = (s & 0x40) ? 0 : 1;     // b  -> PD0
     PORTA.7 = (s & 0x20) ? 0 : 1;     // c  -> PA7
     PORTD.1 = (s & 0x10) ? 0 : 1;     // d  -> PD1
     PORTD.2 = (s & 0x08) ? 0 : 1;     // e  -> PD2
@@ -1053,13 +1047,13 @@ void led7_set(unsigned char sc, unsigned char sh) {
 }
 
 // ============================================================================
-// NGAT TIMER0 (4ms QUET 1 LED 7 DOAN, 20ms TAO NHIP GAME)
+// NGAT TIMER0 (2ms QUET 1 LED 7 DOAN -> 125Hz, 20ms TAO NHIP GAME)
 // ============================================================================
 volatile unsigned char tick_flag = 0;
 
 void timer0_ovf_init(void) {
-    TCCR0 = (1 << CS02) | (1 << CS01) | (1 << CS00);
-    TCNT0 = 0xE0;
+    TCCR0 = (1 << CS02);   // Bo chia 64 (o 8MHz: 1 tick = 8us)
+    TCNT0 = 0x06;          // 250 * 8us = 2ms moi lan quet 1 so
     TIMSK |= (1 << TOIE0);
     #asm("sei")
 }
@@ -1068,12 +1062,12 @@ interrupt [TIM0_OVF] void timer0_ovf_isr(void) {
     static unsigned char digit_idx = 0;
     static unsigned char sub_tick  = 0;
 
-    TCNT0 = 0xE0;
+    TCNT0 = 0x06;
 
     led7_scan_once(digit_idx);
     digit_idx = (digit_idx + 1) & 3;
 
-    if (++sub_tick >= 5) {
+    if (++sub_tick >= 10) { // 10 * 2ms = 20ms nhip game
         sub_tick  = 0;
         tick_flag = 1;
     }
