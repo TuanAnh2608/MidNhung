@@ -472,12 +472,13 @@ static float abs_float(float x) {
     return x < 0.0f ? -x : x;
 }
 
+// fraction: ty le; kind: nay lai, trung dich, truot; normalx,y: vector phap tuyen be mat va cham;
+// *: luu tru ket qua va cham som nhat
 static void consider_collision(
     float fraction, unsigned char kind,
     signed char normal_x, signed char normal_y,
     float *best_fraction, unsigned char *best_kind,
-    signed char *best_x, signed char *best_y)
-{
+    signed char *best_x, signed char *best_y) {
     if (fraction < 0.0f || fraction > 1.0f) return;
 
     if (fraction < *best_fraction - PHYSICS_EPSILON) {
@@ -510,11 +511,12 @@ static void physics_advance_substep(float duration, float tick_fraction) {
         dx = end_x - ball_x;
         dy = end_y - ball_y;
 
-        best = 2.0f;
+        best = 2.0f; // Ty le qd nho nhat tu vi tri hien tai den vat can dau tien.
         kind = COLLISION_NONE;
         normal_x = 0;
         normal_y = 0;
 
+        // Quet va cham
         if (dx < -PHYSICS_EPSILON)
             consider_collision(-ball_x / dx, COLLISION_BOUNCE, 1, 0,
                 &best, &kind, &normal_x, &normal_y);
@@ -729,6 +731,7 @@ static void nokia_write_byte(unsigned char dat, unsigned char is_data) {
 static void nokia_flush(void) {
     unsigned int i;
 
+    // cau hinh vi tri con tro (0, 0)
     nokia_write_byte(0x80, 0);
     nokia_write_byte(0x40, 0);
     for (i = 0; i < 504; i++) {
